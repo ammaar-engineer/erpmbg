@@ -19,10 +19,12 @@ Endpoint di bawah adalah rancangan target, bukan endpoint yang sudah tersedia. R
 
 ## 1. Prinsip API
 
+- Browser/client tidak terhubung langsung ke PostgreSQL dan tidak menerima kredensial database; akses database operasional hanya dilakukan server aplikasi melalui Prisma.
+- Endpoint API bukan batas kepercayaan: setiap request harus memvalidasi session dan izin di server sebelum mengakses data.
 - Gunakan **Next.js Route Handlers** di `app/api/` untuk endpoint HTTP. Halaman frontend tetap pada route seperti `/dashboard/procurement`; endpoint API berada pada `/api/...`.
 - Gunakan resource-oriented URL dan metode HTTP standar: `GET` membaca, `POST` membuat atau menjalankan tindakan, `PATCH` memperbarui, `DELETE` hanya untuk data draft yang aman dihapus.
 - Semua query dan mutasi mengambil organisasi aktif dari sesi/keanggotaan tervalidasi di server. Jangan mempercayai `organization_id`, `created_by`, harga total, role, atau status akses dari browser.
-- Query harus dibatasi oleh organisasi dan, bila relevan, dapur (`kitchen_id`). Validasi bahwa semua foreign key berasal dari tenant yang sama.
+- Query harus dibatasi oleh organisasi dan, bila relevan, dapur (`kitchen_id`). Validasi bahwa semua foreign key berasal dari tenant yang sama; constraint database digunakan untuk menjaga integritas relasi.
 - Validasi input dan perhitungan transaksi dilakukan server-side. Gunakan operasi database transaksional untuk proses multi-tabel seperti membuat PO atau GRN.
 - Gunakan nomor dokumen bisnis yang dibuat server dan unik per organisasi.
 - Gunakan pagination/filter untuk daftar; jangan mengirim seluruh tabel saat data bertambah.

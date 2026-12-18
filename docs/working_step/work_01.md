@@ -11,8 +11,10 @@ Dokumen ini menjadi rencana kerja bertahap untuk membangun aplikasi MBG-ERP. Ren
 - Kerjakan irisan produk secara vertikal: halaman, API, data, validasi, dan pengujian untuk satu alur sebelum berpindah ke modul berikutnya.
 - Dahulukan alur **menu → PO → GRN → invoice → pembayaran tercatat**.
 - Jangan membuat tabel atau endpoint untuk fitur tertunda sebelum kebutuhan dan fase implementasinya disetujui.
-- Setiap migrasi database harus disertai constraint, indeks yang relevan, RLS, dan pengujian tenant/role.
-- RLS menggunakan konteks session aplikasi yang sudah divalidasi server; konteks user/organisasi diteruskan ke PostgreSQL secara transaction-local pada setiap transaksi Prisma, bukan dipercaya dari input browser.
+- Setiap migrasi database harus disertai constraint, indeks yang relevan, dan pengujian tenant/role.
+- Database hanya diakses oleh server aplikasi melalui Prisma; browser/client tidak mendapat kredensial database atau akses SQL langsung.
+- Semua akses data melewati server yang memvalidasi session, hak akses, dan organisasi aktif; client tidak dapat menentukan sendiri data/organisasi yang boleh dibaca atau diubah.
+- Batasi query dan relasi data berdasarkan organisasi yang sudah diverifikasi server. RLS bukan bagian dari setup MVP selama akses database tetap hanya melalui server aplikasi.
 - Gunakan data contoh di lingkungan pengembangan; jangan memasukkan data pribadi atau transaksi nyata ke seed demo.
 - Catat perubahan scope dan keputusan produk dalam dokumentasi terkait.
 
@@ -59,11 +61,12 @@ Dokumen ini menjadi rencana kerja bertahap untuk membangun aplikasi MBG-ERP. Ren
 - Mengatur command package untuk `prisma generate`, membuat migrasi development (`prisma migrate dev`), menerapkan migrasi deployment (`prisma migrate deploy`), dan menjalankan seed lokal secara eksplisit.
 - Menentukan proses migrasi: perubahan schema melalui file migration yang ditinjau dan diuji, bukan `db push` sebagai cara deployment produksi.
 - Menyiapkan database lokal/dev, staging, dan production secara terpisah; migrasi production berjalan pada pipeline/deployment yang terkendali.
-- Menggunakan session Supabase yang divalidasi pada server sebagai identitas request; jangan mengandalkan JWT Supabase langsung sebagai konteks RLS untuk koneksi Prisma.
-- Menetapkan pola helper/transaksi Prisma yang memasang `user_id` dan `organization_id` terverifikasi sebagai konteks PostgreSQL transaction-local sebelum query tenant dijalankan. Semua query tenant wajib melalui pola ini agar konteks aman terhadap connection pooling dan tidak bocor antar-request.
-- Menulis kebijakan RLS PostgreSQL berdasarkan konteks transaction-local, dengan deny-by-default dan hak database yang tidak melewati RLS untuk jalur request biasa. Periksa dukungan dan hak role pada Supabase; jalur migration/admin harus dipisah dan rahasianya hanya tersedia di server.
-- Menguji request tanpa konteks, session tidak valid, keanggotaan nonaktif, lintas tenant, transaksi/pooling, dan pembatasan role sebelum menerapkan migrasi.
-- Menyesuaikan konfigurasi Prisma/pooling dengan provider database yang dipilih; otorisasi server tetap wajib dan RLS menjadi lapisan pertahanan tambahan.
+- Menggunakan session Supabase yang divalidasi pada server sebagai dasar identitas dan otorisasi request.
+- Membatasi akses Prisma ke kode server; jangan mengimpor Prisma Client ke komponen/browser client dan jangan mengekspos URL/kredensial database melalui variabel `NEXT_PUBLIC_*`.
+- Menyediakan koneksi runtime dan koneksi migrasi sesuai kebutuhan provider database; rahasia hanya tersedia di environment server.
+- Menjalankan semua query operasional melalui lapisan server yang menentukan organisasi aktif dari keanggotaan tervalidasi, memeriksa role/izin, dan membatasi query serta foreign key ke tenant yang sama.
+- Menambahkan pengujian untuk akses anonim, session tidak valid, anggota/role tanpa izin, serta baca/tulis lintas tenant.
+- Tidak membuat kebijakan atau konfigurasi RLS khusus aplikasi pada MVP ini karena database hanya diakses melalui server aplikasi. Evaluasi ulang bila kelak client atau layanan lain diberi akses database langsung.
 - Menambahkan `.env.example` tanpa nilai rahasia dan memastikan variabel database hanya tersedia di server.
 
 **Keluaran:** Query Provider, Axios instance, Prisma Client, model awal, serta alur migrasi yang dapat dijalankan ulang di development dan diterapkan secara terkontrol ke staging.
