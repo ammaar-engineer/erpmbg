@@ -8,5 +8,473 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-// Domain models are intentionally deferred until MVP policy and tenant/RLS
-// requirements are settled; add reviewed migrations before deploying schema.
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum MemberRole {
+  ORG_ADMIN
+  NUTRITIONIST
+  KITCHEN_OPERATOR
+  FINANCE
+  AUDITOR
+}
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+enum KitchenStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum RecipeStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum MenuPlanStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  ACTIVE
+  COMPLETED
+}
+
+enum PartnerType {
+  COOPERATIVE
+  SUPPLIER
+  FARMER
+}
+
+enum PartnerStatus {
+  ACTIVE
+  INACTIVE
+  UNDER_REVIEW
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENT
+  CONFIRMED
+  PARTIAL
+  COMPLETED
+  CANCELLED
+}
+
+enum GoodsReceiptStatus {
+  DRAFT
+  RECEIVED
+  PARTIAL
+  FOLLOW_UP_REQUIRED
+  CANCELLED
+}
+
+enum QualityStatus {
+  ACCEPTABLE
+  INSPECTION_REQUIRED
+  DAMAGED
+  NONCONFORMING
+}
+
+enum InvoiceStatus {
+  RECEIVED
+  PENDING_MATCHING
+  DISCREPANCY
+  APPROVED
+  PARTIALLY_PAID
+  PAID
+  REJECTED
+}
+
+enum MatchingStatus {
+  NOT_CHECKED
+  MATCHED
+  MATCHED_WITH_TOLERANCE
+  DISCREPANCY
+  FAILED_DATA
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  OTHER
+}
+
+enum PaymentStatus {
+  SCHEDULED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model Organization {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  slug        String             @unique
+  type        String?            @map("organization_type")
+  status      OrganizationStatus @default(ACTIVE)
+  timezone    String             @default("Asia/Jakarta")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  members     OrganizationMember[]
+  kitchens    Kitchen[]
+  ingredients FoodIngredient[]
+  recipes     Recipe[]
+  menuPlans   MenuPlan[]
+  partners    Partner[]
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts GoodsReceipt[]
+  invoices    SupplierInvoice[]
+  payments    Payment[]
+  auditEvents AuditEvent[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  authUserId     String      @map("auth_user_id") @db.Uuid
+  role           MemberRole
+  displayName    String?     @map("display_name")
+  email          String?
+  status         MemberStatus @default(INVITED)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipesCreated Recipe[]    @relation("RecipeCreator")
+  menuPlansCreated MenuPlan[] @relation("MenuPlanCreator")
+  purchaseOrdersCreated PurchaseOrder[] @relation("PurchaseOrderCreator")
+  receiptsReceived GoodsReceipt[] @relation("ReceiptReceiver")
+  invoicesCreated SupplierInvoice[] @relation("InvoiceCreator")
+  paymentsRecorded Payment[] @relation("PaymentRecorder")
+  auditEvents AuditEvent[] @relation("AuditActor")
+
+  @@unique([organizationId, authUserId])
+  @@index([authUserId, status])
+  @@map("organization_members")
+}
+
+model Kitchen {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  code           String
+  name           String
+  address        String?
+  timezone       String?
+  status         KitchenStatus @default(ACTIVE)
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  menuPlans      MenuPlan[]
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts  GoodsReceipt[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@map("kitchens")
+}
+
+model FoodIngredient {
+  id                       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId           String? @map("organization_id") @db.Uuid
+  code                     String?
+  name                     String
+  baseUnit                 String @map("base_unit")
+  nutritionPer100g         Json? @map("nutrition_per_100g") @db.JsonB
+  nutritionSource          String? @map("nutrition_source")
+  nutritionSourceVersion   String? @map("nutrition_source_version")
+  isActive                 Boolean @default(true) @map("is_active")
+  organization             Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipeIngredients        RecipeIngredient[]
+  purchaseOrderItems       PurchaseOrderItem[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("food_ingredients")
+}
+
+model Recipe {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  name           String
+  description    String?
+  yieldServings  Decimal     @map("yield_servings") @db.Decimal(18, 4)
+  version        Int         @default(1)
+  status         RecipeStatus @default(DRAFT)
+  createdBy      String?     @map("created_by") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  creator        OrganizationMember? @relation("RecipeCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  ingredients    RecipeIngredient[]
+  menuItems      MenuPlanItem[]
+
+  @@index([organizationId, status])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipeId     String @map("recipe_id") @db.Uuid
+  ingredientId String @map("ingredient_id") @db.Uuid
+  quantity     Decimal @db.Decimal(18, 4)
+  unit         String
+  preparationNotes String? @map("preparation_notes")
+  recipe       Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredient   FoodIngredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([recipeId, ingredientId])
+  @@index([ingredientId])
+  @@map("recipe_ingredients")
+}
+
+model MenuPlan {
+  id                     String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId         String @map("organization_id") @db.Uuid
+  kitchenId              String @map("kitchen_id") @db.Uuid
+  name                   String
+  periodStart            DateTime @map("period_start") @db.Date
+  periodEnd              DateTime @map("period_end") @db.Date
+  status                 MenuPlanStatus @default(DRAFT)
+  nutritionSourceVersion String? @map("nutrition_source_version")
+  estimatedTotalCost     Decimal? @map("estimated_total_cost") @db.Decimal(18, 2)
+  createdBy              String? @map("created_by") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kitchen                Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Restrict)
+  creator                OrganizationMember? @relation("MenuPlanCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  items                  MenuPlanItem[]
+  purchaseOrders         PurchaseOrder[]
+
+  @@index([organizationId, kitchenId, status])
+  @@index([organizationId, periodStart, periodEnd])
+  @@map("menu_plans")
+}
+
+model MenuPlanItem {
+  id                    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  menuPlanId            String @map("menu_plan_id") @db.Uuid
+  serviceDate           DateTime @map("service_date") @db.Date
+  recipeId              String @map("recipe_id") @db.Uuid
+  plannedServings       Int @map("planned_servings")
+  estimatedCostPerServing Decimal? @map("estimated_cost_per_serving") @db.Decimal(18, 2)
+  nutritionSnapshot     Json? @map("nutrition_snapshot") @db.JsonB
+  allergenNotes         String? @map("allergen_notes")
+  menuPlan              MenuPlan @relation(fields: [menuPlanId], references: [id], onDelete: Cascade)
+  recipe                Recipe @relation(fields: [recipeId], references: [id], onDelete: Restrict)
+
+  @@index([menuPlanId, serviceDate])
+  @@index([recipeId])
+  @@map("menu_plan_items")
+}
+
+model Partner {
+  id                 String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String @map("organization_id") @db.Uuid
+  type               PartnerType @map("partner_type")
+  name               String
+  businessIdentifier String? @map("business_identifier")
+  email              String?
+  phone              String?
+  address            String?
+  status             PartnerStatus @default(ACTIVE)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders     PurchaseOrder[]
+  invoices           SupplierInvoice[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, name])
+  @@map("partners")
+}
+
+model PurchaseOrder {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  kitchenId      String @map("kitchen_id") @db.Uuid
+  partnerId      String @map("partner_id") @db.Uuid
+  poNumber       String @map("po_number")
+  menuPlanId     String? @map("menu_plan_id") @db.Uuid
+  orderedAt      DateTime @default(now()) @map("ordered_at") @db.Timestamptz(6)
+  expectedDeliveryAt DateTime? @map("expected_delivery_at") @db.Timestamptz(6)
+  status         PurchaseOrderStatus @default(DRAFT)
+  currencyCode   String @default("IDR") @map("currency_code") @db.Char(3)
+  subtotal       Decimal @default(0) @db.Decimal(18, 2)
+  taxAmount      Decimal @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount    Decimal @default(0) @map("total_amount") @db.Decimal(18, 2)
+  notes          String?
+  createdBy      String? @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kitchen        Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Restrict)
+  partner        Partner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  menuPlan       MenuPlan? @relation(fields: [menuPlanId], references: [id], onDelete: SetNull)
+  creator        OrganizationMember? @relation("PurchaseOrderCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  items          PurchaseOrderItem[]
+  receipts       GoodsReceipt[]
+  invoices       SupplierInvoice[]
+
+  @@unique([organizationId, poNumber])
+  @@index([organizationId, status, orderedAt])
+  @@index([kitchenId, orderedAt])
+  @@index([partnerId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id                    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseOrderId       String @map("purchase_order_id") @db.Uuid
+  ingredientId          String? @map("ingredient_id") @db.Uuid
+  descriptionSnapshot   String @map("description_snapshot")
+  specificationSnapshot String? @map("specification_snapshot")
+  orderedQuantity       Decimal @map("ordered_quantity") @db.Decimal(18, 4)
+  unitSnapshot          String @map("unit_snapshot")
+  unitPrice             Decimal @map("unit_price") @db.Decimal(18, 2)
+  lineTotal             Decimal @map("line_total") @db.Decimal(18, 2)
+  notes                 String?
+  purchaseOrder         PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  ingredient            FoodIngredient? @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  receiptItems          GoodsReceiptItem[]
+  invoiceItems          SupplierInvoiceItem[]
+
+  @@index([purchaseOrderId])
+  @@index([ingredientId])
+  @@map("purchase_order_items")
+}
+
+model GoodsReceipt {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  kitchenId      String @map("kitchen_id") @db.Uuid
+  purchaseOrderId String @map("purchase_order_id") @db.Uuid
+  grnNumber      String @map("grn_number")
+  receivedAt     DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  receivedBy     String @map("received_by") @db.Uuid
+  deliveryNoteNumber String? @map("delivery_note_number")
+  status         GoodsReceiptStatus @default(DRAFT)
+  notes          String?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kitchen        Kitchen @relation(fields: [kitchenId], references: [id], onDelete: Restrict)
+  purchaseOrder  PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  receiver       OrganizationMember @relation("ReceiptReceiver", fields: [receivedBy], references: [id], onDelete: Restrict)
+  items          GoodsReceiptItem[]
+
+  @@unique([organizationId, grnNumber])
+  @@index([organizationId, receivedAt])
+  @@index([purchaseOrderId, receivedAt])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id                  String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  goodsReceiptId      String @map("goods_receipt_id") @db.Uuid
+  purchaseOrderItemId String @map("purchase_order_item_id") @db.Uuid
+  receivedQuantity    Decimal @map("received_quantity") @db.Decimal(18, 4)
+  acceptedQuantity    Decimal @map("accepted_quantity") @db.Decimal(18, 4)
+  rejectedQuantity    Decimal @map("rejected_quantity") @db.Decimal(18, 4)
+  unitSnapshot        String @map("unit_snapshot")
+  qualityStatus       QualityStatus @default(ACCEPTABLE) @map("quality_status")
+  qualityNotes        String? @map("quality_notes")
+  goodsReceipt        GoodsReceipt @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  purchaseOrderItem   PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Restrict)
+
+  @@index([goodsReceiptId])
+  @@index([purchaseOrderItemId])
+  @@map("goods_receipt_items")
+}
+
+model SupplierInvoice {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  partnerId      String @map("partner_id") @db.Uuid
+  purchaseOrderId String @map("purchase_order_id") @db.Uuid
+  invoiceNumber  String @map("invoice_number")
+  invoiceDate    DateTime @map("invoice_date") @db.Date
+  dueDate        DateTime? @map("due_date") @db.Date
+  currencyCode   String @default("IDR") @map("currency_code") @db.Char(3)
+  subtotal       Decimal @default(0) @db.Decimal(18, 2)
+  taxAmount      Decimal @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount    Decimal @default(0) @map("total_amount") @db.Decimal(18, 2)
+  status         InvoiceStatus @default(RECEIVED)
+  matchingStatus MatchingStatus @default(NOT_CHECKED) @map("matching_status")
+  matchingNotes  String? @map("matching_notes")
+  createdBy      String? @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  partner        Partner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  purchaseOrder  PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  creator        OrganizationMember? @relation("InvoiceCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  items          SupplierInvoiceItem[]
+  payments       Payment[]
+
+  @@unique([organizationId, partnerId, invoiceNumber])
+  @@unique([purchaseOrderId])
+  @@index([organizationId, status, invoiceDate])
+  @@map("supplier_invoices")
+}
+
+model SupplierInvoiceItem {
+  id                  String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  supplierInvoiceId   String @map("supplier_invoice_id") @db.Uuid
+  purchaseOrderItemId String @map("purchase_order_item_id") @db.Uuid
+  descriptionSnapshot String @map("description_snapshot")
+  quantity            Decimal @db.Decimal(18, 4)
+  unitSnapshot        String @map("unit_snapshot")
+  unitPrice           Decimal @map("unit_price") @db.Decimal(18, 2)
+  lineTotal           Decimal @map("line_total") @db.Decimal(18, 2)
+  supplierInvoice     SupplierInvoice @relation(fields: [supplierInvoiceId], references: [id], onDelete: Cascade)
+  purchaseOrderItem   PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Restrict)
+
+  @@index([supplierInvoiceId])
+  @@index([purchaseOrderItemId])
+  @@map("supplier_invoice_items")
+}
+
+model Payment {
+  id                String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String @map("organization_id") @db.Uuid
+  supplierInvoiceId String @map("supplier_invoice_id") @db.Uuid
+  paymentReference  String? @map("payment_reference")
+  amount            Decimal @db.Decimal(18, 2)
+  currencyCode      String @default("IDR") @map("currency_code") @db.Char(3)
+  paymentMethod     PaymentMethod @default(BANK_TRANSFER) @map("payment_method")
+  status            PaymentStatus @default(SUCCEEDED)
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(6)
+  recordedBy        String? @map("recorded_by") @db.Uuid
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplierInvoice   SupplierInvoice @relation(fields: [supplierInvoiceId], references: [id], onDelete: Restrict)
+  recorder          OrganizationMember? @relation("PaymentRecorder", fields: [recordedBy], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, paymentReference])
+  @@index([organizationId, supplierInvoiceId, status])
+  @@index([supplierInvoiceId, paidAt])
+  @@map("payments")
+}
+
+model AuditEvent {
+  id            String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  actorMemberId String? @map("actor_member_id") @db.Uuid
+  action        String
+  entityType    String @map("entity_type")
+  entityId      String @map("entity_id") @db.Uuid
+  occurredAt    DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  beforeData    Json? @map("before_data") @db.JsonB
+  afterData     Json? @map("after_data") @db.JsonB
+  requestId     String? @map("request_id")
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor         OrganizationMember? @relation("AuditActor", fields: [actorMemberId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, occurredAt])
+  @@index([entityType, entityId, occurredAt])
+  @@map("audit_events")
+}
