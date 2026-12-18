@@ -2,6 +2,18 @@
 
 Dokumen ini menjelaskan rancangan routing frontend MBG-ERP menggunakan **Next.js App Router**. Struktur berikut adalah target yang disepakati untuk aplikasi: landing page tetap di root, route autentikasi terpisah, dan semua halaman setelah login berada di bawah `/dashboard`. Route dan folder yang dijelaskan merupakan rancangan; belum tentu seluruhnya sudah diimplementasikan.
 
+## Daftar Isi
+
+- [Prinsip routing](#prinsip-routing)
+- [Target route MVP](#target-route-mvp)
+- [Struktur folder yang direncanakan](#struktur-folder-yang-direncanakan)
+- [Peta route dan kegunaannya](#peta-route-dan-kegunaannya)
+- [Tanggung jawab file per halaman](#tanggung-jawab-file-per-halaman)
+- [Tanggung jawab layout dan alur akses](#tanggung-jawab-layout-dan-alur-akses)
+- [Perbedaan komponen global dan komponen halaman](#perbedaan-komponen-global-dan-komponen-halaman)
+- [Catatan implementasi](#catatan-implementasi)
+- [Hubungan dengan dokumentasi lain](#hubungan-dengan-dokumentasi-lain)
+
 ## Prinsip routing
 
 - `app/page.tsx` menghasilkan route publik `/` dan digunakan sebagai landing page.
@@ -11,6 +23,40 @@ Dokumen ini menjelaskan rancangan routing frontend MBG-ERP menggunakan **Next.js
 - `api.ts` pada frontend mengelompokkan fungsi akses API serta hook modul. File tersebut bukan endpoint backend.
 - Komponen lintas halaman disimpan di folder global `components/`; komponen spesifik halaman disimpan dekat halaman yang menggunakannya.
 - Pemeriksaan sesi dan otorisasi data harus dilakukan pada server. Menyembunyikan tautan berdasarkan role di UI saja tidak cukup.
+
+## Target route MVP
+
+Route di bawah adalah cakupan awal yang selaras dengan skema database MVP: landing page publik, autentikasi, dashboard ringkasan, serta modul menu, pengadaan, penerimaan, dan keuangan dasar. Route inventaris dan distribusi tetap ada di peta target jangka panjang, tetapi bukan bagian implementasi route MVP.
+
+| Prioritas | URL MVP | Kegunaan pada MVP | Ketergantungan data utama |
+| --- | --- | --- | --- |
+| MVP | `/` | Landing page publik dan tautan demo/login | Konten statis |
+| MVP | `/auth/login` | Masuk ke akun | Penyedia autentikasi |
+| MVP | `/auth/sign-up` | Registrasi bila diaktifkan oleh kebijakan organisasi | Penyedia autentikasi |
+| MVP | `/auth/forgot-password` | Memulai pemulihan kata sandi | Penyedia autentikasi |
+| MVP | `/auth/update-password` | Menetapkan kata sandi baru dari alur pemulihan | Sesi pemulihan autentikasi |
+| MVP | `/auth/confirm` | Memproses callback autentikasi | Endpoint callback |
+| MVP | `/dashboard` | Ringkasan aktivitas dari menu, PO, GRN, invoice, dan pembayaran | Tabel inti MVP; tidak perlu tabel dashboard khusus |
+| MVP | `/dashboard/menu` | Daftar dan pengelolaan menu/resep/gizi sesuai cakupan awal | Bahan, resep, komposisi resep, menu plan, item menu |
+| MVP | `/dashboard/procurement` | Daftar PO, detail, dan pembuatan pesanan | Mitra, PO, item PO |
+| MVP | `/dashboard/receipts` | Daftar GRN dan pencatatan penerimaan aktual | PO, GRN, item GRN |
+| MVP | `/dashboard/finance` | Daftar invoice, status pencocokan sederhana, pembayaran, dan rekap dasar | Invoice, item invoice, PO/GRN, pembayaran |
+
+### Route yang ditunda setelah MVP
+
+- `/dashboard/inventory` — ditambahkan saat stok, batch/lot, FEFO, dan lokasi inventaris mulai dibangun.
+- `/dashboard/distribution` — ditambahkan saat titik distribusi, pengiriman, e-POD, serta pengembalian wadah mulai dibangun.
+- Detail dinamis seperti `/dashboard/procurement/[orderId]` dan `/dashboard/receipts/[receiptId]` dapat dibuat saat kebutuhan detail record dan alur operasionalnya ditetapkan. MVP dapat menampilkan detail melalui panel/dialog terlebih dahulu.
+- Portal khusus supplier/koperasi dan route pengguna eksternal ditunda sampai kebijakan tenant, keanggotaan, dan akses mitra siap.
+
+### Batas fungsi halaman MVP
+
+- Landing page dan autentikasi adalah route pendukung; bukan bagian dari modul transaksi database.
+- Dashboard menyajikan agregasi data dari tabel domain, bukan menyimpan salinan KPI dalam tabel terpisah.
+- Menu MVP dapat dimulai dengan daftar, form, kalkulasi, dan status dasar. Approval berjenjang dapat menyusul jika workflow persetujuan belum diputuskan.
+- Pengadaan MVP mencakup PO dan snapshot bahan/harga pada item PO; katalog dan histori harga supplier dapat ditunda.
+- Penerimaan MVP mencakup GRN, kuantitas aktual, dan kondisi dasar. Bukti file/retur mengikuti keputusan scope MVP.
+- Keuangan MVP mencakup invoice, hasil pencocokan sederhana, pembayaran yang dicatat, dan rekap. Ledger double-entry serta matching multi-PO/GRN belum termasuk.
 
 ## Struktur folder yang direncanakan
 

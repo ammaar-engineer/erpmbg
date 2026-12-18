@@ -4,6 +4,7 @@
 
 ## Daftar Isi
 
+- [Batas skema MVP](#batas-skema-mvp)
 - [1. Prinsip rancangan](#1-prinsip-rancangan)
 - [2. Konvensi dan tipe data](#2-konvensi-dan-tipe-data)
 - [3. Ringkasan entitas](#3-ringkasan-entitas)
@@ -25,6 +26,16 @@
 - [10. Keamanan dan RLS](#10-keamanan-dan-rls)
 - [11. Tahapan implementasi](#11-tahapan-implementasi)
 - [12. Pertanyaan yang perlu diputuskan](#12-pertanyaan-yang-perlu-diputuskan)
+
+## Batas skema MVP
+
+Untuk mempercepat MVP, implementasi awal dibatasi pada **17 tabel inti** yang mendukung alur menu → PO → GRN → invoice → pembayaran dan laporan dasar. Tabel di bagian lain yang tidak tercantum sebagai MVP merupakan rancangan target lanjutan, bukan kewajiban dibuat pada migrasi pertama.
+
+**Tabel MVP:** `organizations`, `organization_members`, `kitchens`, `ingredients` (menggunakan entitas `food_ingredients` pada rancangan detail), `recipes`, `recipe_ingredients`, `menu_plans`, `menu_plan_items`, `partners`, `purchase_orders`, `purchase_order_items`, `goods_receipts`, `goods_receipt_items`, `supplier_invoices`, `supplier_invoice_items`, `payments`, dan `audit_events`.
+
+**Penyederhanaan MVP:** role disimpan sebagai nilai terkontrol pada `organization_members` (belum memerlukan tabel `roles`); status persetujuan menu disimpan pada `menu_plans` (belum memerlukan `menu_approvals`); satu invoice mengacu pada satu PO; hasil 3-way matching dan catatan selisih sederhana disimpan pada invoice; nama bahan, satuan, dan harga disimpan sebagai snapshot pada item PO; katalog/riwayat harga terpisah belum diwajibkan. Laporan keuangan MVP adalah rekap transaksi, bukan buku besar akuntansi double-entry.
+
+Batas ini adalah keputusan scope awal. Jika offline-sync GRN diwajibkan sejak MVP, tambahkan mekanisme idempotensi (`client_sync_records` atau mekanisme setara) sebelum implementasi offline.
 
 ## 1. Prinsip rancangan
 
@@ -911,26 +922,35 @@ Indeks awal yang disarankan:
 
 ## 11. Tahapan implementasi
 
-### MVP / Fase 1
+### MVP — alur menu, pengadaan, penerimaan, dan keuangan dasar
 
-1. `organizations`, `organization_members`, `roles`, `kitchens`.
-2. `beneficiary_groups`, `food_ingredients`, `recipes`, `recipe_ingredients`, `menu_plans`, `menu_plan_items`, `menu_approvals`.
-3. `partners`, `products`, `supplier_products`, `price_quotes` sesuai ruang lingkup katalog MVP.
-4. `purchase_orders`, `purchase_order_items`, `purchase_order_events`.
-5. `goods_receipts`, `goods_receipt_items`, `receipt_evidence`, serta alur retur minimum bila diperlukan.
-6. `supplier_invoices`, `supplier_invoice_items`, `matching_runs`, `matching_discrepancies`, `payments` sebagai pencatatan dasar.
-7. `audit_events`, laporan dasar, constraint, indeks, dan RLS sebelum data produksi.
+Implementasikan terlebih dahulu 17 tabel inti yang tercantum pada bagian [Batas skema MVP](#batas-skema-mvp):
 
-### Fase 2
+- Organisasi/akses minimum: `organizations`, `organization_members`, `kitchens`.
+- Menu/gizi: `food_ingredients`, `recipes`, `recipe_ingredients`, `menu_plans`, `menu_plan_items`.
+- Pengadaan/penerimaan: `partners`, `purchase_orders`, `purchase_order_items`, `goods_receipts`, `goods_receipt_items`.
+- Keuangan/audit: `supplier_invoices`, `supplier_invoice_items`, `payments`, `audit_events`.
 
-- `inventory_locations`, `inventory_lots`, `stock_movements`.
-- `production_runs`, `production_run_items`, `food_safety_checks`.
+MVP menggunakan satu invoice untuk satu PO; hasil pencocokan sederhana dan alasan selisih dapat disimpan pada invoice. Item PO menyimpan snapshot produk/bahan, satuan, dan harga. Laporan awal berupa rekap PO, GRN, invoice, dan pembayaran. Belum termasuk ledger double-entry, katalog harga terpisah, multi-lokasi stok, atau workflow matching yang menyimpan banyak percobaan.
+
+**Catatan penghitungan jumlah tabel:** jumlah 17 adalah hitungan tabel domain inti di atas. Jika autentikasi menggunakan Supabase, `auth.users` dikelola Supabase dan tidak dihitung sebagai tabel aplikasi; tabel lookup seperti roles juga tidak dibuat terpisah pada versi MVP ini.
+
+### Fase 2 — operasional dapur dan distribusi
+
+Tambahkan tabel saat fitur terkait mulai dibangun:
+
+- `beneficiary_groups`, `menu_approvals` jika target penerima dan approval membutuhkan model terpisah.
+- `products`, `supplier_products`, `price_quotes`, `partner_sites` untuk katalog, harga, dan lokasi mitra bila diperlukan.
+- `inventory_locations` bila dapur perlu lebih dari satu lokasi; jika tidak, tambahkan `inventory_lots` dan `stock_movements` dengan relasi langsung ke `kitchen_id`.
+- `inventory_lots`, `stock_movements`, `production_runs`, `production_run_items`, `food_safety_checks`.
 - `distribution_points`, `deliveries`, `delivery_stops`, `delivery_items`, `proofs_of_delivery`, `container_movements`.
-- `client_sync_records` dan strategi sinkronisasi offline yang idempoten.
-- Portal supplier/koperasi dan pembatasan akses mitra.
+- `receipt_evidence` jika bukti GRN memerlukan banyak file atau metadata per file; untuk awal dapat menyimpan satu object key sederhana di GRN.
+- `client_sync_records` sebelum mengaktifkan offline-sync GRN/e-POD agar pengiriman ulang data idempoten.
 
-### Fase 3
+### Fase 3 — keuangan dan otomatisasi lanjutan
 
+- `invoice_receipt_allocations`, `matching_runs`, dan `matching_discrepancies` saat invoice gabungan/parsial atau histori matching detail dibutuhkan.
+- `ledger_accounts` dan `ledger_entries` (disarankan ditambah header `ledger_transactions`) setelah aturan pembukuan double-entry disepakati.
 - Integrasi perbankan/payment gateway dan pencatatan referensi provider.
 - Peramalan kebutuhan; simpan hasil forecast beserta periode, input, versi model, dan jejak persetujuan dalam domain terpisah jika disetujui.
 - Dashboard audit/eksekutif dan skala analitik; pertimbangkan view/materialized view atau gudang analitik, bukan membebani tabel transaksi.
