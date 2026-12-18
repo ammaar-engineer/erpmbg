@@ -1,0 +1,142 @@
+# Dokumentasi Routing Page Frontend
+
+Dokumen ini menjelaskan rancangan routing frontend MBG-ERP menggunakan **Next.js App Router**. Struktur berikut adalah target yang disepakati untuk aplikasi: landing page tetap di root, route autentikasi terpisah, dan semua halaman setelah login berada di bawah `/dashboard`. Route dan folder yang dijelaskan merupakan rancangan; belum tentu seluruhnya sudah diimplementasikan.
+
+## Prinsip routing
+
+- `app/page.tsx` menghasilkan route publik `/` dan digunakan sebagai landing page.
+- Folder di bawah `app/` membentuk segmen URL. Contoh: `app/dashboard/menu/page.tsx` menghasilkan `/dashboard/menu`.
+- `app/dashboard/layout.tsx` menyediakan shell yang digunakan bersama oleh seluruh halaman dashboard, seperti navigasi, header, dan pemeriksaan sesi.
+- Setiap modul dashboard memiliki `page.tsx`, `api.ts`, dan folder `components/` masing-masing.
+- `api.ts` pada frontend mengelompokkan fungsi akses API serta hook modul. File tersebut bukan endpoint backend.
+- Komponen lintas halaman disimpan di folder global `components/`; komponen spesifik halaman disimpan dekat halaman yang menggunakannya.
+- Pemeriksaan sesi dan otorisasi data harus dilakukan pada server. Menyembunyikan tautan berdasarkan role di UI saja tidak cukup.
+
+## Struktur folder yang direncanakan
+
+```text
+app/
+├── layout.tsx                              # Layout global, metadata, provider, dan CSS
+├── page.tsx                                # Landing page publik: /
+├── auth/
+│   ├── login/page.tsx                      # /auth/login
+│   ├── sign-up/page.tsx                    # /auth/sign-up
+│   ├── sign-up-success/page.tsx            # /auth/sign-up-success
+│   ├── forgot-password/page.tsx            # /auth/forgot-password
+│   ├── update-password/page.tsx            # /auth/update-password
+│   ├── error/page.tsx                      # /auth/error
+│   └── confirm/route.ts                    # Endpoint callback autentikasi
+└── dashboard/
+    ├── layout.tsx                          # Shell dashboard dan proteksi sesi
+    ├── page.tsx                            # Ringkasan utama: /dashboard
+    ├── api.ts                              # API/hook ringkasan dashboard
+    ├── components/                         # Komponen khusus halaman ringkasan
+    │   ├── dashboard-summary.tsx
+    │   └── recent-activity.tsx
+    ├── menu/
+    │   ├── page.tsx                        # /dashboard/menu
+    │   ├── api.ts                          # API/hook perencanaan menu
+    │   └── components/                     # Komponen khusus modul menu
+    ├── procurement/
+    │   ├── page.tsx                        # /dashboard/procurement
+    │   ├── api.ts                          # API/hook pengadaan dan PO
+    │   └── components/                     # Komponen khusus pengadaan
+    ├── receipts/
+    │   ├── page.tsx                        # /dashboard/receipts
+    │   ├── api.ts                          # API/hook penerimaan barang dan GRN
+    │   └── components/                     # Komponen khusus penerimaan
+    ├── finance/
+    │   ├── page.tsx                        # /dashboard/finance
+    │   ├── api.ts                          # API/hook keuangan dan invoice
+    │   └── components/                     # Komponen khusus keuangan
+    ├── inventory/
+    │   ├── page.tsx                        # /dashboard/inventory
+    │   ├── api.ts                          # API/hook inventaris
+    │   └── components/                     # Komponen khusus inventaris
+    └── distribution/
+        ├── page.tsx                        # /dashboard/distribution
+        ├── api.ts                          # API/hook distribusi dan e-POD
+        └── components/                     # Komponen khusus distribusi
+
+components/                                 # Komponen UI yang dipakai lintas route
+├── dashboard/                              # Shell/navigasi dashboard bersama (bila perlu)
+└── ui/                                     # Komponen dasar, mis. button, dialog, input
+```
+
+Nama file di dalam `components/` adalah contoh. Bentuk komponen akhirnya ditentukan saat implementasi modul dimulai. Folder `components/dashboard/` di tingkat global dapat menampung sidebar atau header yang digunakan seluruh area dashboard; `app/dashboard/components/` tetap khusus untuk konten halaman ringkasan `/dashboard`.
+
+## Peta route dan kegunaannya
+
+| URL | File App Router | Kegunaan | Akses |
+| --- | --- | --- | --- |
+| `/` | `app/page.tsx` | Landing page produk: pengenalan, fitur, alur, demo/kontak | Publik |
+| `/auth/login` | `app/auth/login/page.tsx` | Masuk ke akun | Publik |
+| `/auth/sign-up` | `app/auth/sign-up/page.tsx` | Registrasi akun | Publik sesuai kebijakan organisasi |
+| `/auth/sign-up-success` | `app/auth/sign-up-success/page.tsx` | Konfirmasi setelah registrasi | Publik/terautentikasi sesuai alur |
+| `/auth/forgot-password` | `app/auth/forgot-password/page.tsx` | Meminta reset kata sandi | Publik |
+| `/auth/update-password` | `app/auth/update-password/page.tsx` | Membuat kata sandi baru | Sesi pemulihan |
+| `/auth/error` | `app/auth/error/page.tsx` | Menampilkan error autentikasi | Publik |
+| `/auth/confirm` | `app/auth/confirm/route.ts` | Memproses callback konfirmasi autentikasi | Endpoint, bukan halaman UI |
+| `/dashboard` | `app/dashboard/page.tsx` | Ringkasan KPI, aktivitas, dan hal yang perlu ditindaklanjuti | Login wajib |
+| `/dashboard/menu` | `app/dashboard/menu/page.tsx` | Siklus menu, resep, informasi gizi, estimasi biaya, dan persetujuan | Login dan role sesuai kewenangan |
+| `/dashboard/procurement` | `app/dashboard/procurement/page.tsx` | Kebutuhan bahan, supplier, PO, dan status pengadaan | Login dan role sesuai kewenangan |
+| `/dashboard/receipts` | `app/dashboard/receipts/page.tsx` | GRN, kuantitas aktual, kualitas, bukti, selisih, dan retur | Login dan role sesuai kewenangan |
+| `/dashboard/finance` | `app/dashboard/finance/page.tsx` | Invoice, pencocokan PO–GRN–invoice, pembayaran, dan laporan | Login dan role keuangan/berwenang |
+| `/dashboard/inventory` | `app/dashboard/inventory/page.tsx` | Stok, batch, kedaluwarsa, FEFO, dan stok minimum | Login dan role dapur/berwenang |
+| `/dashboard/distribution` | `app/dashboard/distribution/page.tsx` | Jadwal/rute, status pengiriman, dan bukti e-POD | Login dan role distribusi/berwenang |
+
+## Tanggung jawab file per halaman
+
+### `page.tsx`
+
+Menjadi entry point route dan menyusun tampilan halaman. File ini dapat menggabungkan komponen spesifik modul dengan data dari `api.ts`. Jaga agar halaman tetap mudah dibaca; rincian tabel, form, dan dialog dapat dipisahkan ke komponen.
+
+### `components/`
+
+Menyimpan komponen yang hanya berkaitan dengan halaman atau modul tersebut, misalnya tabel PO, form GRN, kartu ringkasan, atau dialog persetujuan. Jika komponen digunakan lintas beberapa route, pindahkan ke folder global `components/` agar tidak diduplikasi.
+
+### `api.ts`
+
+Menjadi pintu masuk akses data frontend untuk modul bersangkutan, misalnya:
+
+- fungsi untuk membaca daftar dan detail data;
+- fungsi mutasi untuk membuat atau memperbarui data;
+- hook React yang membungkus fungsi tersebut jika pola aplikasi menggunakan hooks.
+
+Setiap modul memiliki batas tanggung jawab datanya sendiri. Contohnya, `dashboard/api.ts` mengambil data ringkasan dashboard, `procurement/api.ts` menangani PO, dan `receipts/api.ts` menangani GRN. Detail implementasi seperti library data-fetching, penamaan endpoint, dan kontrak request/response ditetapkan pada dokumentasi backend/API dan saat modul mulai dibangun.
+
+## Tanggung jawab layout dan alur akses
+
+1. `app/layout.tsx` menyediakan fondasi global seperti font, metadata, theme/provider, dan stylesheet.
+2. `app/dashboard/layout.tsx` menyediakan navigasi aplikasi (sidebar/header) serta memeriksa bahwa pengguna memiliki sesi yang valid.
+3. Pengunjung membuka `/` untuk melihat landing page. Landing page dapat menyediakan tautan menuju `/auth/login` dan ajakan demo/kontak.
+4. Setelah login berhasil, pengguna diarahkan ke `/dashboard`.
+5. Pengguna tanpa sesi yang membuka route dashboard diarahkan ke `/auth/login`, idealnya dengan parameter tujuan kembali yang divalidasi.
+6. Pengguna yang telah login dan membuka halaman login dapat diarahkan kembali ke `/dashboard`.
+7. Menu navigasi dashboard dapat disesuaikan menurut role, tetapi setiap query dan mutasi tetap memerlukan otorisasi di server.
+
+## Perbedaan komponen global dan komponen halaman
+
+- **`components/ui/`**: komponen dasar generik seperti button, input, dialog, tabel, dan tooltip.
+- **`components/dashboard/`**: bagian shell dashboard yang digunakan bersama, seperti sidebar dan header.
+- **`app/dashboard/components/`**: komponen khusus isi halaman ringkasan `/dashboard`.
+- **`app/dashboard/<modul>/components/`**: komponen yang hanya relevan untuk modul tersebut.
+
+Aturan praktis: simpan komponen dekat tempat pemakaiannya terlebih dahulu. Pindahkan ke tingkat global ketika benar-benar digunakan lintas modul.
+
+## Catatan implementasi
+
+- Direktori `app/dashboard/` menghasilkan prefix URL `/dashboard`; nama direktori menjadi bagian URL.
+- Route `/protected` yang tersedia dari starter saat ini adalah contoh area terlindungi. Dalam rancangan produk, fungsinya dapat digantikan oleh `/dashboard` setelah guard autentikasi siap.
+- Buat route dinamis untuk detail record hanya saat dibutuhkan. Contoh yang mungkin ditambahkan: `/dashboard/procurement/[orderId]` dan `/dashboard/receipts/[receiptId]`.
+- Tambahkan state loading, kosong, error, dan akses ditolak pada halaman data.
+- Daftar besar perlu mendukung pencarian, filter, dan pagination.
+- Route serta komponen untuk inventaris dan distribusi mengikuti fase roadmap dan dapat ditambahkan setelah prioritas MVP disepakati.
+
+## Hubungan dengan dokumentasi lain
+
+- Kebutuhan produk dan roadmap: [`index.md`](./index.md)
+- Kegunaan dan pengelompokan fitur: [`pengelompokan_fitur.md`](./pengelompokan_fitur.md)
+- Endpoint backend/API: [`routes_backend.md`](./routes_backend.md)
+- Autentikasi dan otorisasi: [`auth.md`](./auth.md)
+- Skema data: [`skema_database.md`](./skema_database.md)
