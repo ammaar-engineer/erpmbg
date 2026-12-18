@@ -124,12 +124,12 @@ Nama file di dalam `components/` adalah contoh. Bentuk komponen akhirnya ditentu
 | `/auth/error` | `app/auth/error/page.tsx` | Menampilkan error autentikasi | Publik |
 | `/auth/confirm` | `app/auth/confirm/route.ts` | Memproses callback konfirmasi autentikasi | Endpoint, bukan halaman UI |
 | `/dashboard` | `app/dashboard/page.tsx` | Ringkasan KPI, aktivitas, dan hal yang perlu ditindaklanjuti | Login wajib |
-| `/dashboard/menu` | `app/dashboard/menu/page.tsx` | Siklus menu, resep, informasi gizi, estimasi biaya, dan persetujuan | Login dan role sesuai kewenangan |
-| `/dashboard/procurement` | `app/dashboard/procurement/page.tsx` | Kebutuhan bahan, supplier, PO, dan status pengadaan | Login dan role sesuai kewenangan |
-| `/dashboard/receipts` | `app/dashboard/receipts/page.tsx` | GRN, kuantitas aktual, kualitas, bukti, selisih, dan retur | Login dan role sesuai kewenangan |
-| `/dashboard/finance` | `app/dashboard/finance/page.tsx` | Invoice, pencocokan PO–GRN–invoice, pembayaran, dan laporan | Login dan role keuangan/berwenang |
-| `/dashboard/inventory` | `app/dashboard/inventory/page.tsx` | Stok, batch, kedaluwarsa, FEFO, dan stok minimum | Login dan role dapur/berwenang |
-| `/dashboard/distribution` | `app/dashboard/distribution/page.tsx` | Jadwal/rute, status pengiriman, dan bukti e-POD | Login dan role distribusi/berwenang |
+| `/dashboard/menu` | `app/dashboard/menu/page.tsx` | Siklus menu, resep, informasi gizi, estimasi biaya, dan persetujuan | Login wajib; pada tahap awal semua role dapat mengakses |
+| `/dashboard/procurement` | `app/dashboard/procurement/page.tsx` | Kebutuhan bahan, supplier, PO, dan status pengadaan | Login wajib; pada tahap awal semua role dapat mengakses |
+| `/dashboard/receipts` | `app/dashboard/receipts/page.tsx` | GRN, kuantitas aktual, kualitas, bukti, selisih, dan retur | Login wajib; pada tahap awal semua role dapat mengakses |
+| `/dashboard/finance` | `app/dashboard/finance/page.tsx` | Invoice, pencocokan PO–GRN–invoice, pembayaran, dan laporan | Login wajib; pada tahap awal semua role dapat mengakses |
+| `/dashboard/inventory` | `app/dashboard/inventory/page.tsx` | Stok, batch, kedaluwarsa, FEFO, dan stok minimum | Login wajib; pada tahap awal semua role dapat mengakses |
+| `/dashboard/distribution` | `app/dashboard/distribution/page.tsx` | Jadwal/rute, status pengiriman, dan bukti e-POD | Login wajib; pada tahap awal semua role dapat mengakses |
 
 ## Tanggung jawab file per halaman
 
@@ -159,7 +159,10 @@ Setiap modul memiliki batas tanggung jawab datanya sendiri. Contohnya, `dashboar
 4. Setelah login berhasil, pengguna diarahkan ke `/dashboard`.
 5. Pengguna tanpa sesi yang membuka route dashboard diarahkan ke `/auth/login`, idealnya dengan parameter tujuan kembali yang divalidasi.
 6. Pengguna yang telah login dan membuka halaman login dapat diarahkan kembali ke `/dashboard`.
-7. Menu navigasi dashboard dapat disesuaikan menurut role, tetapi setiap query dan mutasi tetap memerlukan otorisasi di server.
+7. Untuk tahap awal MVP, seluruh pengguna yang sudah login dapat mengakses semua halaman dashboard tanpa pembatasan berdasarkan role. Jangan menganggap pembatasan tautan di UI sebagai kontrol akses.
+8. Pemeriksaan sesi tetap wajib dilakukan di server untuk seluruh route dashboard. Setiap query dan mutasi juga harus memvalidasi sesi di server; pembatasan data antar-tenant atau batas keamanan lain tetap harus diterapkan bila sudah berlaku.
+9. RBAC per modul/aksi belum diberlakukan pada tahap awal. Saat RBAC diaktifkan, menu navigasi boleh disesuaikan menurut role, tetapi setiap query dan mutasi tetap harus memeriksa otorisasi di server.
+10. Kebijakan akses semua role ini adalah keputusan sementara untuk MVP dan perlu ditinjau sebelum penggunaan produksi atau portal eksternal dibuka.
 
 ## Perbedaan komponen global dan komponen halaman
 
